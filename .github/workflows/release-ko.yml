@@ -137,4 +137,4 @@ jobs:
           builder-inputs: ${{ toJSON(inputs) }}
           payload-directory: ${{ runner.temp }}/release-payload
           registry-username: ${{ inputs.registry-username || github.actor }}
-          registry-password: ${{ secrets.registry-password || github.token }}
+          registry-password: ${{ secrets.registry-password || (startsWith(inputs.image, 'ghcr.io/') && github.token) || '' }}

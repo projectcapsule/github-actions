@@ -42,6 +42,7 @@ for (const kind of ['ko', 'helm']) {
     assert.match(release.uses, /^projectcapsule\/github-actions\/release-builder@[a-f0-9]{40}$/);
     assert.equal(release.with['builder-inputs'], '${{ toJSON(inputs) }}');
     assert.equal(release.with.kind, kind);
+    assert.equal(release.with['registry-password'], "${{ secrets.registry-password || (startsWith(inputs.image, 'ghcr.io/') && github.token) || '' }}");
     assert.equal(release.with['payload-directory'], download.with.path);
     assert.ok(!release['continue-on-error']);
   });

@@ -51,7 +51,7 @@ tasks:
     desc: Check shell scripts with shellcheck.
     aliases: [lint-shell]
     cmds:
-      - shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh
+      - shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh attest-oci/prepare.sh
 
   lint:zizmor:
     desc: Security-lint GitHub Actions workflows and composite actions with zizmor.

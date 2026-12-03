@@ -11,6 +11,7 @@ reviewed commit SHA in production.
 | [headlamp-publish](headlamp-publish/README.md) | Build a Headlamp plugin or reuse an already published archive, then publish versioned Artifact Hub metadata to a configurable branch. |
 | [helm-oci-chart](helm-oci-chart/README.md) | Package and push a Helm chart to an OCI registry, with optional signing. |
 | [task-ko-publish](task-ko-publish/README.md) | Publish a ko image through a Task target, retain native ko SBOMs or generate and attach a CycloneDX SBOM, and optionally sign it. |
+| [attest-oci](attest-oci/README.md) | Create GitHub build provenance for a published OCI image or Helm chart and push its attestation to the registry. |
 | [exists](exists/README.md) | Return whether an input is nonempty. |
 
 The ko action uses `task-ko-publish` and `taskfile-target`; callers migrating from
@@ -27,7 +28,7 @@ Use Node.js 24 or newer, npm, Git, Bash, actionlint 1.7.7, and ShellCheck:
 npm ci --ignore-scripts
 npm test
 npm run lint
-shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh
+shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh attest-oci/prepare.sh
 # With Task installed (CI uses 3.53.1):
 npm run test:task
 # With Helm installed (CI uses 4.2.0):

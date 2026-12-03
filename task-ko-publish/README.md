@@ -129,3 +129,11 @@ pinned to an older action commit keep that commit's behavior until they upgrade.
 
 Originally adapted from the Apache-2.0-licensed
 [peak-scale/github-actions](https://github.com/peak-scale/github-actions) ko action.
+
+## GitHub build provenance
+
+After publishing, call [`attest-oci`](../attest-oci/README.md) in the same job with
+this action's `image` and `digest` outputs to record GitHub build provenance and
+push its attestation to the OCI registry. Grant the job `attestations: write` and
+`id-token: write`, plus registry push permissions. The attestation step performs
+its own isolated registry login. Existing signing and SBOM behavior is unchanged.

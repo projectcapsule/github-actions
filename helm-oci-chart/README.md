@@ -32,3 +32,11 @@ and failure. Neither Helm nor Cosign is installed by this action.
 
 See [action.yaml](action.yaml) for all input descriptions and
 [UPSTREAM.md](../UPSTREAM.md) for attribution.
+
+## GitHub build provenance
+
+After publishing, call [`attest-oci`](../attest-oci/README.md) in the same job with
+this action's `image` and `digest` outputs to record GitHub build provenance and
+push its attestation to the OCI registry. Grant the job `attestations: write` and
+`id-token: write`, plus registry push permissions. The attestation step performs
+its own isolated registry login. Existing signing and SBOM behavior is unchanged.

@@ -132,7 +132,7 @@ test('ko permits an explicitly optional version and rejects malformed Task outpu
 });
 
 test('action manifests keep all inputs and output references valid and pin external actions', () => {
-  for (const action of ['exists', 'helm-oci-chart', 'task-ko-publish', 'headlamp-publish', 'headlamp-test']) {
+  for (const action of ['exists', 'helm-oci-chart', 'task-ko-publish', 'headlamp-publish', 'headlamp-test', 'attest-oci']) {
     const source = fs.readFileSync(path.join(repository, action, 'action.yaml'), 'utf8');
     const metadata = YAML.parse(source);
     assert.equal(metadata.runs.using, 'composite');

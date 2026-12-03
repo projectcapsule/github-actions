@@ -1,0 +1,56 @@
+name: Attest OCI build provenance
+description: Create GitHub build provenance for a published OCI image or Helm chart and push it to its registry.
+inputs:
+  image:
+    required: true
+    description: Fully qualified published OCI reference, optionally including a tag or digest.
+  digest:
+    required: true
+    description: Published sha256 digest; must match any digest in image.
+  registry-username:
+    required: true
+    description: Registry username with permission to push the attestation.
+  registry-password:
+    required: true
+    description: Registry password or token.
+  github-token:
+    required: false
+    default: ${{ github.token }}
+    description: GitHub token with attestations write permission.
+outputs:
+  attestation-url:
+    description: URL of the GitHub attestation.
+    value: ${{ steps.attest.outputs.attestation-url }}
+  bundle-path:
+    description: Path to the generated Sigstore bundle.
+    value: ${{ steps.attest.outputs.bundle-path }}
+runs:
+  using: composite
+  steps:
+    - name: Prepare subject and registry credentials
+      id: prepare
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ inputs.digest }}
+        REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        REGISTRY_PASSWORD: ${{ inputs.registry-password }}
+      run: bash "$ACTION_PATH/prepare.sh"
+    - name: Attest build provenance
+      id: attest
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      env:
+        DOCKER_CONFIG: ${{ steps.prepare.outputs.docker-config }}
+      with:
+        subject-name: ${{ steps.prepare.outputs.subject-name }}
+        subject-digest: ${{ inputs.digest }}
+        push-to-registry: 'true'
+        create-storage-record: 'false'
+        github-token: ${{ inputs.github-token }}
+    - name: Clean up registry credentials
+      if: always() && steps.prepare.outputs.docker-config != ''
+      shell: bash
+      env:
+        DOCKER_CONFIG: ${{ steps.prepare.outputs.docker-config }}
+      run: rm -rf -- "$DOCKER_CONFIG"

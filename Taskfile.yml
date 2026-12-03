@@ -20,7 +20,6 @@ tasks:
     desc: Install Node.js dependencies.
     cmds:
       - npm ci --ignore-scripts --no-audit --no-fund
-      - npm ci --prefix release-builder --ignore-scripts --no-audit --no-fund
 
   test:
     desc: Run unit and local integration tests.
@@ -49,11 +48,13 @@ tasks:
   tools:release:
     desc: Install the pinned crane client and local registry fixture.
     status:
-      - 'test -x bin/crane && test -x bin/registry && bin/crane version | grep -Fxq v0.22.1'
+      - 'test -x bin/crane && test -x bin/registry && test -x bin/oras && test -x bin/yq && bin/crane version | grep -Fxq v0.22.1'
     cmds:
       - mkdir -p bin
       - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
       - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/google/go-containerregistry/cmd/registry@v0.22.1
+      - GOBIN="{{.ROOT_DIR}}/bin" go install oras.land/oras/cmd/oras@v1.4.0
+      - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/mikefarah/yq/v4@v4.54.3
 
   ### Lint tasks ###
 
@@ -67,7 +68,7 @@ tasks:
     desc: Check shell scripts with shellcheck.
     aliases: [lint-shell]
     cmds:
-      - shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh attest-oci/prepare.sh
+      - shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh attest-oci/prepare.sh release-builder/publish.sh tests/release.sh
 
   lint:zizmor:
     desc: Security-lint GitHub Actions workflows and composite actions with zizmor.

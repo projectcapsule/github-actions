@@ -1,40 +1,22 @@
-# Isolated release builder
+# Isolated OCI releases
 
-The `release-ko.yml` and `release-helm.yml` reusable workflows implement the
-isolation and provenance controls for SLSA Build Level 3 on GitHub-hosted runners.
-Callers pin a reviewed workflow commit; consumers enforce that workflow identity
-and commit when verifying an artifact. See [GitHub's reusable-builder guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating)
-and the [SLSA build requirements](https://slsa.dev/spec/v1.2/build-requirements).
+Use the SHA-pinned `release-ko.yml` and `release-helm.yml` reusable workflows for
+image and chart releases. Each has two fresh GitHub-hosted jobs:
 
-## Trust boundary
+- **Build:** checks out the triggering source commit, has only `contents: read`,
+  and exports an image or packages a chart. It receives no publishing secrets or
+  OIDC signing permission. The resulting artifact is immutable.
+- **Publish:** downloads that artifact by ID, runs only trusted central code,
+  and does not check out caller code or restore build caches. It validates,
+  publishes, signs, and attests the release with isolated registry credentials.
 
-Each invocation has two fresh `ubuntu-24.04` jobs:
+This follows [GitHub's reusable-builder guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating)
+for SLSA Build Level 3. Consumers must enforce the approved signer workflow and
+revision. Review central changes before updating pins. Live release signing and
+consumer verification must be exercised before claiming that level for artifacts.
+The separate `attest-oci` composite remains available for Build Level 2 jobs.
 
-1. **Build:** checks out the caller's exact triggering commit with persisted Git
-   credentials disabled. Its GitHub token has only `contents: read`; it has no
-   OIDC permission, registry credentials, or inherited secrets. The ko workflow
-   runs the caller's Task export target; the Helm workflow packages the chart.
-   Both upload an immutable artifact and return its artifact ID.
-2. **Publish:** downloads that artifact from the current run by ID into a data
-   directory. It never checks out the caller, executes its scripts, or restores
-   its caches. All executable steps and dependencies are pinned central code.
-   It validates the artifact, publishes it, signs the immutable reference, and
-   generates GitHub provenance with `id-token: write`, `attestations: write`, and
-   registry push permission. Credentials are isolated and cleaned on failure.
-
-The composite in this directory is an internal implementation detail of these
-workflows. Calling it directly does not supply the build isolation; provenance
-generation rejects execution outside the central reusable release workflow.
-The existing `attest-oci` action remains available for other Build Level 2 jobs.
-
-The central repository requires a pull request and an approving review. Review
-changes to the reusable workflows, this implementation, its lockfile, and tool
-pins before updating callers. Pin every dependency; keep publisher runners fresh
-and keep caches disabled across the trust boundary. Release only on version tag
-pushes. Reproducibility and hermetic builds are separate properties and are not
-claimed by this implementation.
-
-## Caller examples
+## Calling the workflows
 
 ```yaml
 jobs:
@@ -50,37 +32,22 @@ jobs:
       image: ghcr.io/projectcapsule/example
       taskfile-target: image:export
       platforms: linux/amd64,linux/arm64
-  chart:
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-    uses: projectcapsule/github-actions/.github/workflows/release-helm.yml@REVIEWED_COMMIT_SHA
-    with:
-      chart-name: example
-      chart-path: charts/example
-      image: ghcr.io/projectcapsule/charts/example
 ```
 
-Both callers and publishing jobs need these permissions. The build jobs explicitly
-reduce their token to read-only access. Do not add `secrets: inherit`. For GHCR,
-the workflows use the caller's GitHub actor and token in the publish job only.
-For another registry, set `registry-username` and pass the specific
-`registry-password` secret. No other secrets are accepted. `sign-image` defaults
-to `true`; setting it to `false` still generates build provenance.
+For a chart, call `release-helm.yml` with `chart-name`, `chart-path`, and an `image`
+ending in that chart name. Versions come from `v<SemVer>` tag pushes. Build
+metadata is retained, with `+` represented by `_` in OCI tags. Outputs are `image`,
+`digest`, and `attestation-url`.
 
-Versions come from canonical `v<SemVer>` tag pushes, such as `v1.2.3` or
-`v1.2.3-rc.1`. OCI tag build metadata uses `_` for SemVer's `+`. No source-ref,
-shell command, caller-provided predicate, digest, or publisher runner input is
-accepted. Outputs are `image`, `digest`, and `attestation-url`.
+For GHCR, publishing uses the caller's GitHub actor and token. Other registries
+require an explicit `registry-username` and `registry-password` secret. Do not use
+`secrets: inherit`. `sign-image` defaults to `true`; provenance is always generated.
 
-## Export contract
+## Export and publication
 
-The ko workflow installs pinned Task and the Go toolchain from `go-version-file`
-(default `go.mod`). It invokes the single `taskfile-target` with `COMPONENT`,
-`PLATFORMS`, `KO_DOCKER_REPO`, `VERSION`, `KO_TAGS`, and `EXPORT_DIR` in the
-environment. The target must export without logging in or publishing:
+The ko export target receives `COMPONENT`, `PLATFORMS`, `KO_DOCKER_REPO`, `VERSION`,
+`KO_TAGS`, and `EXPORT_DIR`. It installs ko through the caller's normal tooling
+and exports without login or publication:
 
 ```sh
 ko build "./cmd/$COMPONENT/" --bare --push=false --platform="$PLATFORMS" \
@@ -88,53 +55,32 @@ ko build "./cmd/$COMPONENT/" --bare --push=false --platform="$PLATFORMS" \
   --sbom-dir="$EXPORT_DIR/sbom"
 ```
 
-Install ko in that target using the caller's normal tool management. The resulting
-payload contains only `image/` and `sbom/`. The OCI layout must contain exactly one
-image or multi-platform index, with SHA-256 blobs, no external descriptor URLs,
-and the requested Linux amd64/arm64 platforms. Each exported image and index must
-have its native ko SPDX JSON file. Symlinks, hard links, unexpected files,
-conflicting or corrupted descriptors, and unrelated SBOMs are rejected before
-registry access. The builder rehashes the actual blobs and uses their validated
-digest, ignoring any digest printed by the caller.
+The payload contains `image/` and `sbom/`. Images may be single-platform or flat
+multi-platform indexes for Linux amd64/arm64. Nested indexes, repeated descriptors,
+external content URLs, and links in the payload are rejected. Each image/index
+must have its native ko SPDX file.
 
-The privileged job pushes the OCI image without executing it, preserves version
-and `latest` tags, and publishes each native SBOM using ko's existing
-`sha256-<target-digest>.sbom` attachment format. SPDX contents and workflow artifact
-names `sbom-<component>` are retained. The supported registry client uploads these
-attachments directly; no deprecated `cosign attach sbom` command is invoked.
+The publisher uploads the image by digest, then runs `crane validate` to check
+manifest/config platform agreement and content integrity. Only validated images
+receive version/latest tags, signatures, and provenance. ORAS publishes native
+SPDX files at ko's existing `sha256-<image-digest>.sbom` tags. The build also retains
+`sbom-<component>` workflow artifacts.
 
-The Helm build job uses pinned Helm to package `chart-path`, overriding chart and
-app versions from the release tag. Dependency updates default to `false`.
-It exports one `chart.tgz`. The publisher validates the bounded archive without
-extracting it, rejects links/traversal/duplicate metadata, checks chart name and
-versions, and pushes that package. Regular USTAR members and directories are
-supported; extended tar headers and oversized packages fail closed.
+The Helm workflow exports one `chart.tgz`. Publication uses `helm show chart` and
+`yq` to check the name, full chart version, and appVersion before `helm push`.
+Inspection and publication use the same Helm parser, avoiding custom tar/YAML
+parsing. The SemVer CLI validates versions; no custom version parser is used.
 
-## Build type v1
+`actions/attest` directly generates GitHub's standard SLSA v1 provenance from the
+workflow identity and source metadata. No custom predicate or publisher JavaScript is maintained, and there is no
+publisher npm dependency tree. The standard predicate records
+the caller workflow/ref, source commit, reusable builder identity, and invocation;
+we do not add custom fields for individual workflow inputs. Bundles are uploaded
+to GitHub and the OCI registry. Artifact Metadata storage records are disabled.
 
-`https://github.com/projectcapsule/github-actions/blob/main/release-builder/README.md#build-type-v1`
-identifies this builder's SLSA v1 provenance schema. The trusted publisher uses
-`@actions/attest` to verify GitHub's OIDC claims and generate the base predicate.
-It requires matching source repository, ref, commit, and the central reusable
-workflow identity, then records all additional external parameters:
+## Verification
 
-- `workflow`: caller repository URI, workflow path, and triggering ref, from
-  verified GitHub claims.
-- `inputs`: the complete effective `workflow_call` input object, including all
-  defaults, supplied directly by the central reusable workflow.
-- `release`: derived `kind`, canonical `version`, and destination `image`.
-
-The source commit remains in `resolvedDependencies`; `runDetails.builder.id`
-identifies the reusable workflow, and the invocation identifies the run/attempt.
-Registry tokens and signing credentials are not included. No predicate fields
-come from the build payload. `actions/attest` signs this predicate with the
-standard `https://slsa.dev/provenance/v1` predicate type and uploads the bundle to
-GitHub and the OCI registry. Artifact Metadata storage records are disabled.
-
-## Consumer policy
-
-Require the source repository, approved signer workflow and builder commit, and
-the released source commit. For an image:
+Require the approved workflow and builder commit alongside the released source:
 
 ```sh
 gh attestation verify "oci://ghcr.io/projectcapsule/example@$IMAGE_DIGEST" \
@@ -145,13 +91,8 @@ gh attestation verify "oci://ghcr.io/projectcapsule/example@$IMAGE_DIGEST" \
   --deny-self-hosted-runners
 ```
 
-For charts, use the chart registry path and `release-helm.yml`. Resolve and approve
-the variables independently from the attestation. For stricter policies, also
-check the recorded build type and expected external parameters in verification
-JSON. A valid signature alone does not enforce the approved builder policy.
-
-Tests exercise artifact integrity, source/signer matching, cleanup and failure
-paths, real local OCI/Helm publication, and the workflow permission boundary.
-GitHub-hosted release execution is needed to exercise live OIDC issuance and
-Sigstore/GitHub attestation uploads. Validate that end-to-end release and its
-consumer policy before representing released artifacts as meeting Level 3.
+For charts, use the chart path and `release-helm.yml`. Obtain these digests from
+independently trusted release information. The focused local-registry checks
+cover valid image/chart publication, swapped/repeated/nested platform descriptors,
+a malformed chart directory header, and SemVer build metadata. They do not invoke
+live OIDC signing or publish to GHCR.

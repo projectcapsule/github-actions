@@ -6,7 +6,7 @@ inputs:
     description: ko or helm.
   builder-inputs:
     required: true
-    description: JSON of all reusable workflow inputs, supplied by the trusted workflow.
+    description: Structured publication options supplied by the reusable workflow.
   payload-directory:
     required: true
     description: Downloaded artifact directory, outside the trusted action and workspace.
@@ -29,11 +29,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Install locked trusted dependencies
-      shell: bash
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      run: npm ci --prefix "$ACTION_PATH" --ignore-scripts --no-audit --no-fund --cache "$RUNNER_TEMP/release-builder-npm"
     - name: Verify and publish artifact
       id: publish
       shell: bash
@@ -44,15 +39,7 @@ runs:
         PAYLOAD_DIRECTORY: ${{ inputs.payload-directory }}
         REGISTRY_USERNAME: ${{ inputs.registry-username }}
         REGISTRY_PASSWORD: ${{ inputs.registry-password }}
-      run: node "$ACTION_PATH/publish.mjs"
-    - name: Generate provenance from verified GitHub claims
-      id: provenance
-      shell: bash
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-        RELEASE_KIND: ${{ inputs.kind }}
-        BUILDER_INPUTS: ${{ inputs.builder-inputs }}
-      run: node "$ACTION_PATH/provenance.mjs"
+      run: bash "$ACTION_PATH/publish.sh"
     - name: Attest build provenance
       id: attest
       uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -61,8 +48,6 @@ runs:
       with:
         subject-name: ${{ fromJSON(inputs.builder-inputs).image }}
         subject-digest: ${{ steps.publish.outputs.digest }}
-        predicate-type: https://slsa.dev/provenance/v1
-        predicate-path: ${{ steps.provenance.outputs.predicate-path }}
         push-to-registry: 'true'
         create-storage-record: 'false'
     - name: Clean up registry credentials

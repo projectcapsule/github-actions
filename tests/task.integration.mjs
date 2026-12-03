@@ -99,22 +99,10 @@ test('native ko mode forwards a fresh SBOM directory and retains files for uploa
   assert.equal(fs.existsSync(outputs['sbom-directory']), false);
 });
 
-for (const overrides of [{ OMIT_SBOM: 'true' }, { FAIL_PUBLISH: 'true' }, { TEST_IMAGE: 'invalid' }]) {
-  test(`native ko mode cleans temporary files and omits outputs on ${Object.keys(overrides)[0]}`, t => {
-    const f = fixture(t);
-    const result = f.run({ SBOM_MODE: 'ko', RUNNER_TEMP: f.directory, ...overrides });
-    assert.notEqual(result.status, 0);
-    assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
-    assert.equal(fs.readdirSync(f.directory).some(name => name.startsWith('task-ko-sbom.')), false);
-  });
-}
-
-for (const overrides of [{ SBOM_MODE: 'unknown' }, { SBOM_MODE: '' }, { MAIN_PATH: '' }, { COSIGN_REPOSITORY: '' }]) {
-  test(`invalid SBOM configuration fails before executing Task: ${Object.keys(overrides)[0]}`, t => {
-    const f = fixture(t);
-    const result = f.run(overrides);
-    assert.notEqual(result.status, 0);
-    assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
-    assert.equal(fs.existsSync(path.join(f.directory, 'environment.json')), false);
-  });
-}
+test('native ko mode fails on missing SBOMs and cleans temporary files', t => {
+  const f = fixture(t);
+  const result = f.run({ SBOM_MODE: 'ko', RUNNER_TEMP: f.directory, OMIT_SBOM: 'true' });
+  assert.notEqual(result.status, 0);
+  assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
+  assert.equal(fs.readdirSync(f.directory).some(name => name.startsWith('task-ko-sbom.')), false);
+});

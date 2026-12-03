@@ -70,3 +70,7 @@ not supply that isolation. See [GitHub artifact attestations](https://docs.githu
 for the security model and plan availability. Public repositories are supported
 on current GitHub plans; private/internal repositories require Enterprise Cloud.
 GitHub Enterprise Server does not support artifact attestations.
+
+For releases targeting SLSA Build Level 3, use the central
+[isolated reusable release workflows](../release-builder/README.md). They isolate
+caller build steps from the job holding publishing and provenance credentials.

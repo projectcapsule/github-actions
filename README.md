@@ -1,9 +1,18 @@
 # Project Capsule GitHub Actions
 
-Shared composite actions for plugin checks and release workflows. Use them from a
+Shared reusable workflows and composite actions for plugin checks and releases. Use them from a
 job after checking out the caller's repository. Publishing requires a trusted tag or manual release
 workflow with the permissions listed by each action. Examples use `@main`; pin a
 reviewed commit SHA in production.
+
+For isolated image/chart releases, use the reusable workflows below. They keep
+caller build code separate from publishing credentials and provenance generation;
+see [the release builder trust model](release-builder/README.md).
+
+| Reusable workflow | Purpose |
+| --- | --- |
+| [release-ko.yml](.github/workflows/release-ko.yml) | Export a Task/ko image in an unprivileged job, then validate, publish, sign, and attest it on a fresh runner. |
+| [release-helm.yml](.github/workflows/release-helm.yml) | Package a chart without credentials, then validate, publish, sign, and attest it on a fresh runner. |
 
 | Action | Purpose |
 | --- | --- |
@@ -26,6 +35,7 @@ Use Node.js 24 or newer, npm, Git, Bash, actionlint 1.7.7, and ShellCheck:
 
 ```sh
 npm ci --ignore-scripts
+npm ci --prefix release-builder --ignore-scripts
 npm test
 npm run lint
 shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh attest-oci/prepare.sh
@@ -33,6 +43,9 @@ shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh attest-oci/prepa
 npm run test:task
 # With Helm installed (CI uses 4.2.0):
 npm run test:helm
+# With Go installed, install local registry test tools and exercise real uploads:
+task tools:release
+npm run test:release
 ```
 
 `ACTIONLINT=/path/to/actionlint npm run lint` selects a local actionlint binary.
@@ -41,7 +54,9 @@ workflows. Tests use real temporary Git repositories and npm fixtures, a mock
 GitHub API, and stub registry tools; they never publish to GitHub or a registry.
 `test:task` invokes real Taskfiles with namespaced targets and failure cases.
 `test:helm` additionally uses real Helm packaging and inspection while stubbing
-registry calls. CI also invokes the `exists` composite itself.
+registry calls. `test:release` pushes multi-platform images, native SBOMs, and
+Helm charts to a temporary localhost registry; signing and external attestation
+services remain stubbed. CI also invokes the `exists` composite itself.
 
 Keep input values in environment variables and quote their use in scripts. Pin
 external actions to commit SHAs. Test failure paths and credential cleanup when

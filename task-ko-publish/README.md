@@ -137,3 +137,7 @@ this action's `image` and `digest` outputs to record GitHub build provenance and
 push its attestation to the OCI registry. Grant the job `attestations: write` and
 `id-token: write`, plus registry push permissions. The attestation step performs
 its own isolated registry login. Existing signing and SBOM behavior is unchanged.
+
+For releases targeting SLSA Build Level 3, use the central
+[isolated reusable release workflows](../release-builder/README.md). They isolate
+caller build steps from the job holding publishing and provenance credentials.

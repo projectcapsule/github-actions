@@ -1,4 +1,4 @@
-name: Check actions
+name: Check action pins
 permissions: {}
 
 on:

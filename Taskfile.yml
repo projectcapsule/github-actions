@@ -20,6 +20,7 @@ tasks:
     desc: Install Node.js dependencies.
     cmds:
       - npm ci --ignore-scripts --no-audit --no-fund
+      - npm ci --prefix release-builder --ignore-scripts --no-audit --no-fund
 
   test:
     desc: Run unit and local integration tests.
@@ -38,6 +39,21 @@ tasks:
     deps: [npm:ci]
     cmds:
       - npm run test:task
+
+  test:release:
+    desc: Exercise isolated publication against a real local OCI registry.
+    deps: [npm:ci, tools:release]
+    cmds:
+      - npm run test:release
+
+  tools:release:
+    desc: Install the pinned crane client and local registry fixture.
+    status:
+      - 'test -x bin/crane && test -x bin/registry && bin/crane version | grep -Fxq v0.22.1'
+    cmds:
+      - mkdir -p bin
+      - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+      - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/google/go-containerregistry/cmd/registry@v0.22.1
 
   ### Lint tasks ###
 
@@ -87,6 +103,7 @@ tasks:
       - task: test
       - task: test:helm
       - task: test:task
+      - task: test:release
       - task: lint:actions
       - task: lint:shell
       - task: lint:zizmor

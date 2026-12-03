@@ -1,12 +1,14 @@
 # Publish a ko image through Task
 
-Runs the caller's Task target, generates a CycloneDX SBOM, uploads it as a workflow
-artifact, attaches it to the image, and optionally signs the image. Check out the
-source and install [Task](https://taskfile.dev), Go, ko, and Cosign first, for example
-through the caller's Devbox environment. These tools must be available on `PATH`
-for the composite action. Cosign is required even when signing is disabled, because
-SBOM attachment is always performed. Add vulnerability scanning and provenance
-steps separately if needed.
+Runs the caller's Task target, retains SBOMs as workflow artifacts, and optionally
+signs the image. By default it generates and attaches a CycloneDX SBOM. Set
+`sbom-mode: ko` to retain the native SBOMs already generated and attached by ko.
+Check out the source and install [Task](https://taskfile.dev), Go, ko, and Cosign
+first, for example through the caller's Devbox environment. These tools must be
+available on `PATH` for the composite action. In the default CycloneDX mode,
+Cosign is required even when signing is disabled because it attaches the SBOM.
+In ko mode, Cosign is needed only for signing. Add vulnerability scanning and
+provenance steps separately if needed.
 
 ```yaml
 - uses: projectcapsule/github-actions/task-ko-publish@main
@@ -75,6 +77,47 @@ The CycloneDX installer selects the latest compatible `v1` generator version.
 The external action itself is pinned by commit. See [action.yaml](action.yaml)
 for all inputs. Outputs: `digest` contains `sha256:...`; `image` contains the
 complete immutable reference.
+
+## Native ko SBOMs
+
+Set `sbom-mode: ko` to reuse ko's native SBOM generation instead of installing
+CycloneDX and generating another SBOM. The action supplies a fresh `SBOM_DIR`
+environment variable to the Task target; pass it to `ko build --sbom-dir`.
+The target must leave at least one SBOM file in that directory. Missing files,
+an invalid image reference, or a failed target fail the action without success
+outputs. Temporary files are removed after upload and on publishing failures.
+
+```yaml
+- uses: projectcapsule/github-actions/task-ko-publish@main
+  id: image
+  with:
+    taskfile-target: image:publish
+    registry: ghcr.io
+    registry-username: ${{ github.actor }}
+    registry-password: ${{ secrets.GITHUB_TOKEN }}
+    repository: projectcapsule/example
+    version: ${{ github.ref_name }}
+    sign-image: 'true'
+    sbom-mode: ko
+    sbom-name: example
+```
+
+For example, the publishing target can authenticate and retain ko's SBOMs:
+
+```yaml
+version: '3'
+tasks:
+  image:publish:
+    cmds:
+      - printf '%s' "$REGISTRY_PASSWORD" | ko login "$REGISTRY" --username "$REGISTRY_USERNAME" --password-stdin >&2
+      - KO_DOCKER_REPO="$REGISTRY/$REPOSITORY" ko build ./cmd --bare --tags="$VERSION" --sbom-dir="$SBOM_DIR"
+```
+
+The artifact is named `sbom-<sbom-name>`; its files keep their original names and
+formats. `main-path` and `sbom-repository` are required only in the default
+`cyclonedx` mode and are ignored in `ko` mode. Native SBOM publication remains
+ko's responsibility; do not disable it in the caller's build configuration.
+Both modes keep the same `image` and `digest` outputs for provenance steps.
 
 ## Migration from Make
 

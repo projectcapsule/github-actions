@@ -46,7 +46,7 @@ tasks:
       - npm run test:release
 
   tools:release:
-    desc: Install the pinned crane client and local registry fixture.
+    desc: Install pinned release CLIs and the local registry fixture.
     status:
       - 'test -x bin/crane && test -x bin/registry && test -x bin/oras && test -x bin/yq && bin/crane version | grep -Fxq v0.22.1'
     cmds:

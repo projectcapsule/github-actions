@@ -47,4 +47,3 @@ export function chartArchive(name = 'example', version = '1.2.3', extra = []) {
   chunks.push(Buffer.alloc(1024));
   return gzipSync(Buffer.concat(chunks));
 }
-

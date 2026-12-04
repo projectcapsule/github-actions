@@ -13,7 +13,7 @@
     "test:release": "bash tests/release.sh"
   },
   "dependencies": {
-    "semver": "7.8.5",
+    "semver": "7.8.6",
     "yaml": "2.9.1"
   }
 }

@@ -39,6 +39,23 @@ tasks:
     cmds:
       - npm run test:task
 
+  test:release:
+    desc: Exercise isolated publication against a real local OCI registry.
+    deps: [npm:ci, tools:release]
+    cmds:
+      - npm run test:release
+
+  tools:release:
+    desc: Install pinned release CLIs and the local registry fixture.
+    status:
+      - 'test -x bin/crane && test -x bin/registry && test -x bin/oras && test -x bin/yq && bin/crane version | grep -Fxq v0.22.1'
+    cmds:
+      - mkdir -p bin
+      - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+      - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/google/go-containerregistry/cmd/registry@v0.22.1
+      - GOBIN="{{.ROOT_DIR}}/bin" go install oras.land/oras/cmd/oras@v1.4.0
+      - GOBIN="{{.ROOT_DIR}}/bin" go install github.com/mikefarah/yq/v4@v4.54.3
+
   ### Lint tasks ###
 
   lint:actions:
@@ -51,7 +68,7 @@ tasks:
     desc: Check shell scripts with shellcheck.
     aliases: [lint-shell]
     cmds:
-      - shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh
+      - shellcheck helm-oci-chart/publish.sh task-ko-publish/publish.sh attest-oci/prepare.sh release-builder/publish.sh tests/release.sh
 
   lint:zizmor:
     desc: Security-lint GitHub Actions workflows and composite actions with zizmor.
@@ -87,6 +104,7 @@ tasks:
       - task: test
       - task: test:helm
       - task: test:task
+      - task: test:release
       - task: lint:actions
       - task: lint:shell
       - task: lint:zizmor

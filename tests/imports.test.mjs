@@ -89,7 +89,7 @@ for (const flag of ['FAIL_PUSH', 'BAD_DIGEST', 'WRONG_NAME']) {
 
 function ko(t) {
   const f = fixture(t);
-  Object.assign(f.env, { TASKFILE_TARGET: 'image:publish', VERSION: 'v1.2.3', VERSION_REQUIRED: 'true', SBOM_NAME: 'example' });
+  Object.assign(f.env, { TASKFILE_TARGET: 'image:publish', VERSION: 'v1.2.3', VERSION_REQUIRED: 'true', SBOM_NAME: 'example', MAIN_PATH: './cmd', COSIGN_REPOSITORY: 'ghcr.io/projectcapsule/sbom' });
   f.stub('task', `
 fs.appendFileSync(process.env.CALL_LOG, JSON.stringify({args, username:process.env.REGISTRY_USERNAME,
   password:process.env.REGISTRY_PASSWORD, version:process.env.VERSION, repository:process.env.REPOSITORY}) + '\\n');
@@ -132,7 +132,7 @@ test('ko permits an explicitly optional version and rejects malformed Task outpu
 });
 
 test('action manifests keep all inputs and output references valid and pin external actions', () => {
-  for (const action of ['exists', 'helm-oci-chart', 'task-ko-publish', 'headlamp-publish', 'headlamp-test']) {
+  for (const action of ['exists', 'helm-oci-chart', 'task-ko-publish', 'headlamp-publish', 'headlamp-test', 'attest-oci', 'release-builder']) {
     const source = fs.readFileSync(path.join(repository, action, 'action.yaml'), 'utf8');
     const metadata = YAML.parse(source);
     assert.equal(metadata.runs.using, 'composite');

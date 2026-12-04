@@ -16,7 +16,7 @@ function fixture(t) {
   const env = { ...process.env, TASKFILE_TARGET: 'image:publish', REGISTRY: 'localhost:5000',
     REGISTRY_USERNAME: 'publisher', REGISTRY_PASSWORD: 'dummy $(touch unexpected) token',
     REPO: 'team/example', REPOSITORY: 'team/example', VERSION: '1.2.3', VERSION_REQUIRED: 'true',
-    SBOM_NAME: 'example', SIGN_IMAGE: 'false', COSIGN_REPOSITORY: 'localhost:5000/team/sbom',
+    SBOM_NAME: 'example', MAIN_PATH: './cmd', SIGN_IMAGE: 'false', COSIGN_REPOSITORY: 'localhost:5000/team/sbom',
     GITHUB_OUTPUT: path.join(directory, 'outputs'), TEST_IMAGE: image };
   fs.writeFileSync(path.join(directory, 'Taskfile.yml'), YAML.stringify({
     version: '3',
@@ -31,6 +31,9 @@ function fixture(t) {
 const fs = require('fs');
 const keys = ['REGISTRY', 'REGISTRY_USERNAME', 'REGISTRY_PASSWORD', 'REPO', 'REPOSITORY', 'VERSION', 'COSIGN_REPOSITORY'];
 fs.writeFileSync('environment.json', JSON.stringify(Object.fromEntries(keys.map(key => [key, process.env[key]]))));
+if (process.env.SBOM_DIR && process.env.OMIT_SBOM !== 'true') {
+  fs.writeFileSync(require('path').join(process.env.SBOM_DIR, 'image.spdx.json'), '{"spdxVersion":"SPDX-2.3"}');
+}
 console.error('build progress on stderr');
 console.log(process.env.TEST_IMAGE);
 if (process.env.FAIL_PUBLISH === 'true') process.exit(37);
@@ -73,4 +76,33 @@ test('a real Task cannot inject extra GitHub outputs through stdout', t => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /exactly one image@sha256/);
   assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
+});
+
+
+test('native ko mode forwards a fresh SBOM directory and retains files for upload', t => {
+  const f = fixture(t);
+  const result = f.run({ SBOM_MODE: 'ko', MAIN_PATH: '', COSIGN_REPOSITORY: '', RUNNER_TEMP: f.directory });
+  assert.equal(result.status, 0, result.stderr);
+  const outputs = Object.fromEntries(fs.readFileSync(f.env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map(line => line.split('=')));
+  assert.equal(outputs.image, image);
+  assert.equal(outputs.digest, digest);
+  assert.equal(path.dirname(outputs['sbom-directory']), f.directory);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(outputs['sbom-directory'], 'image.spdx.json'), 'utf8')).spdxVersion, 'SPDX-2.3');
+  // Exercise the actual composite cleanup even after a later step fails.
+  const action = YAML.parse(fs.readFileSync(new URL('../task-ko-publish/action.yaml', import.meta.url), 'utf8'));
+  const cleanup = action.runs.steps.find(step => step.name === 'Clean up native SBOM files');
+  assert.match(cleanup.if, /^always\(\)/);
+  const cleaned = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', cleanup.run], {
+    env: { ...process.env, SBOM_DIRECTORY: outputs['sbom-directory'] }, encoding: 'utf8',
+  });
+  assert.equal(cleaned.status, 0, cleaned.stderr);
+  assert.equal(fs.existsSync(outputs['sbom-directory']), false);
+});
+
+test('native ko mode fails on missing SBOMs and cleans temporary files', t => {
+  const f = fixture(t);
+  const result = f.run({ SBOM_MODE: 'ko', RUNNER_TEMP: f.directory, OMIT_SBOM: 'true' });
+  assert.notEqual(result.status, 0);
+  assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
+  assert.equal(fs.readdirSync(f.directory).some(name => name.startsWith('task-ko-sbom.')), false);
 });

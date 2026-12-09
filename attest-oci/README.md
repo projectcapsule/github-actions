@@ -38,10 +38,11 @@ other registries, provide a token with equivalent rights. The optional
 `github-token` defaults to the caller's GitHub token. Its job must grant
 `id-token: write` and `attestations: write`; composites cannot grant permissions.
 
-Registry login uses a fresh temporary `DOCKER_CONFIG` and does not rely on the
-publisher's login surviving. The credentials are removed after success,
-attestation failure, or login failure, and the caller's Docker configuration is
-preserved. Outputs `attestation-url` and `bundle-path` come from `actions/attest`.
+Registry login uses the SHA-pinned `docker/login-action`, independently of the
+publisher's login. It writes to the default Docker configuration because the
+OCI client bundled with `actions/attest` ignores `DOCKER_CONFIG`. The login
+action logs out at the end of the job, including when attestation fails.
+Outputs `attestation-url` and `bundle-path` come from `actions/attest`.
 The bundle remains on disk after credential cleanup. Artifact Metadata storage
 records are disabled; provenance publication does not need the separate
 `artifact-metadata: write` permission.

@@ -40,11 +40,18 @@ runs:
         REGISTRY_USERNAME: ${{ inputs.registry-username }}
         REGISTRY_PASSWORD: ${{ inputs.registry-password }}
       run: bash "$ACTION_PATH/publish.sh"
+    - name: Log in for registry attestations
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      env:
+        # actions/attest reads ~/.docker/config.json regardless of DOCKER_CONFIG.
+        DOCKER_CONFIG: ''
+      with:
+        registry: ${{ steps.publish.outputs.registry }}
+        username: ${{ inputs.registry-username }}
+        password: ${{ inputs.registry-password }}
     - name: Attest build provenance
       id: attest
       uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-      env:
-        DOCKER_CONFIG: ${{ steps.publish.outputs.docker-config }}
       with:
         subject-name: ${{ fromJSON(inputs.builder-inputs).image }}
         subject-digest: ${{ steps.publish.outputs.digest }}

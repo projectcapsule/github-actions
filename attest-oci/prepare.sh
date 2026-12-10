@@ -15,15 +15,4 @@ fi
 [[ "$subject" =~ ^[a-z0-9][a-z0-9.-]*(:[0-9]+)?/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$ ]] || {
   echo 'Expected a fully qualified lowercase OCI reference without a URL scheme' >&2; exit 1;
 }
-[[ -n "$REGISTRY_USERNAME" && -n "$REGISTRY_PASSWORD" ]] || { echo 'Registry credentials are required' >&2; exit 1; }
-
-# Do not depend on the publisher retaining its login or alter caller credentials.
-# In particular, helm-oci-chart removes its isolated credentials after publishing.
-config_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/attest-oci.XXXXXX")"
-trap 'if [[ -n "$config_dir" ]]; then rm -rf -- "$config_dir"; fi' EXIT
-export DOCKER_CONFIG="$config_dir"
-printf '%s' "$REGISTRY_PASSWORD" | docker login "${subject%%/*}" --username "$REGISTRY_USERNAME" --password-stdin >&2
-unset REGISTRY_PASSWORD
-printf 'subject-name=%s\ndocker-config=%s\n' "$subject" "$config_dir" >> "$GITHUB_OUTPUT"
-# The composite's final step removes credentials after attestation, even on failure.
-config_dir=''
+printf 'subject-name=%s\nregistry=%s\n' "$subject" "${subject%%/*}" >> "$GITHUB_OUTPUT"

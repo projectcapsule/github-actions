@@ -106,5 +106,5 @@ else
 fi
 [[ $(crane digest "$reference") == "$digest" ]] || exit 1
 if [[ "$SIGN_IMAGE" == true ]]; then cosign sign --yes -a "repo=$GITHUB_REPOSITORY" -a "ref=$GITHUB_SHA" "$reference"; fi
-printf 'image=%s\ndigest=%s\ndocker-config=%s\n' "$reference" "$digest" "$work" >> "$GITHUB_OUTPUT"
+printf 'image=%s\ndigest=%s\nregistry=%s\ndocker-config=%s\n' "$reference" "$digest" "$REGISTRY" "$work" >> "$GITHUB_OUTPUT"
 work='' # The composite cleanup step retains credentials until attestation ends.

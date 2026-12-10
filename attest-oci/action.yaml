@@ -27,30 +27,29 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Prepare subject and registry credentials
+    - name: Prepare attestation subject
       id: prepare
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
         IMAGE: ${{ inputs.image }}
         DIGEST: ${{ inputs.digest }}
-        REGISTRY_USERNAME: ${{ inputs.registry-username }}
-        REGISTRY_PASSWORD: ${{ inputs.registry-password }}
       run: bash "$ACTION_PATH/prepare.sh"
+    - name: Log in for registry attestations
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      env:
+        # actions/attest reads ~/.docker/config.json regardless of DOCKER_CONFIG.
+        DOCKER_CONFIG: ''
+      with:
+        registry: ${{ steps.prepare.outputs.registry }}
+        username: ${{ inputs.registry-username }}
+        password: ${{ inputs.registry-password }}
     - name: Attest build provenance
       id: attest
       uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-      env:
-        DOCKER_CONFIG: ${{ steps.prepare.outputs.docker-config }}
       with:
         subject-name: ${{ steps.prepare.outputs.subject-name }}
         subject-digest: ${{ inputs.digest }}
         push-to-registry: 'true'
         create-storage-record: 'false'
         github-token: ${{ inputs.github-token }}
-    - name: Clean up registry credentials
-      if: always() && steps.prepare.outputs.docker-config != ''
-      shell: bash
-      env:
-        DOCKER_CONFIG: ${{ steps.prepare.outputs.docker-config }}
-      run: rm -rf -- "$DOCKER_CONFIG"

@@ -76,7 +76,11 @@ workflow identity and source metadata. No custom predicate or publisher JavaScri
 publisher npm dependency tree. The standard predicate records
 the caller workflow/ref, source commit, reusable builder identity, and invocation;
 we do not add custom fields for individual workflow inputs. Bundles are uploaded
-to GitHub and the OCI registry. Artifact Metadata storage records are disabled.
+to GitHub and the OCI registry. A pinned `docker/login-action` logs in through
+the default Docker configuration for attestation: the OCI client in
+`actions/attest` ignores `DOCKER_CONFIG`. The publisher's isolated credentials
+are cleaned up immediately after attestation; the login action logs out of the
+default configuration at job end. Artifact Metadata storage records are disabled.
 
 ## Verification
 

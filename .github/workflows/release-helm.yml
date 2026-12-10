@@ -119,7 +119,7 @@ jobs:
           merge-multiple: true
       - name: Publish and attest verified artifact
         id: release
-        uses: projectcapsule/github-actions/release-builder@aae81a27cc2256c02d6ff8dfbbc5d1c20d6ae198
+        uses: projectcapsule/github-actions/release-builder@f6a2afff9ecc7661625c81212f3e9c6902ecfcb1
         with:
           kind: helm
           builder-inputs: ${{ toJSON(inputs) }}

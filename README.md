@@ -11,7 +11,7 @@ see [the release builder trust model](release-builder/README.md).
 
 | Reusable workflow | Purpose |
 | --- | --- |
-| [build-ko.yml](.github/workflows/build-ko.yml) | Export an image and native SBOMs without publishing credentials; optionally build a Dockerfile base using a temporary registry service. |
+| [build-ko.yml](.github/workflows/build-ko.yml) | Install pinned Task and ko, then export an image and native SBOMs without publishing credentials; optionally build a Dockerfile base using a temporary registry service. |
 | [release-ko.yml](.github/workflows/release-ko.yml) | Export a Task/ko image in an unprivileged job, then validate, publish, sign, and attest it on a fresh runner. |
 | [release-helm.yml](.github/workflows/release-helm.yml) | Package a chart without credentials, then validate, publish, sign, and attest it on a fresh runner. |
 

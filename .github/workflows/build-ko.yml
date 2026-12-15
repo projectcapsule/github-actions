@@ -61,11 +61,12 @@ jobs:
         with:
           go-version-file: ${{ inputs.go-version-file }}
           cache: false
-      - name: Install pinned Task
+      - name: Install pinned build tools
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/build-tools"
           GOBIN="$RUNNER_TEMP/build-tools" go install github.com/go-task/task/v3/cmd/task@v3.45.5
+          GOBIN="$RUNNER_TEMP/build-tools" go install github.com/google/ko@v0.19.1
           echo "$RUNNER_TEMP/build-tools" >> "$GITHUB_PATH"
       - name: Set up QEMU for the base image
         if: inputs.base-image-dockerfile != ''

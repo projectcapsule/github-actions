@@ -1,0 +1,91 @@
+name: Check merge commits disabled
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'  # Every Monday at 06:00 UTC
+  workflow_dispatch:
+
+# Only public repository metadata is read.
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check public repositories
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORG: projectcapsule
+        run: |
+          # GraphQL is required: REST hides merge settings from callers without push access.
+          # shellcheck disable=SC2016
+          query='query($org: String!, $endCursor: String) {
+            organization(login: $org) {
+              repositories(first: 100, after: $endCursor, privacy: PUBLIC, orderBy: {field: NAME, direction: ASC}) {
+                pageInfo { hasNextPage endCursor }
+                nodes { nameWithOwner isArchived mergeCommitAllowed }
+              }
+            }
+          }'
+          # Archived repositories are read-only, so they are skipped.
+          repos="$(gh api graphql --paginate -f org="$ORG" -f query="$query" \
+            --jq '.data.organization.repositories.nodes[] | select(.isArchived | not) | [.nameWithOwner, .mergeCommitAllowed] | @tsv')"
+          if [[ -z "$repos" ]]; then
+            echo "::error::No public repositories found in $ORG"
+            exit 1
+          fi
+
+          passed=()
+          failed=()
+          while IFS=$'\t' read -r repo allowed; do
+            if [[ "$allowed" == false ]]; then
+              passed+=("$repo")
+            else
+              failed+=("$repo")
+            fi
+          done <<< "$repos"
+          total=$(( ${#passed[@]} + ${#failed[@]} ))
+
+          if (( ${#failed[@]} > 0 )); then
+            headline="❌ ${#failed[@]} of $total repositories allow merge commits"
+          else
+            headline="✅ All $total repositories have merge commits disabled"
+          fi
+
+          # Job log
+          echo "$headline"
+          echo
+          for repo in "${failed[@]}"; do echo "  ❌ $repo"; done
+          for repo in "${passed[@]}"; do echo "  ✅ $repo"; done
+
+          # Job summary
+          {
+            echo "## $headline"
+            echo
+            if (( ${#failed[@]} > 0 )); then
+              echo 'Turn off **Allow merge commits** under **Settings → General → Pull Requests**.'
+              echo
+            fi
+            echo '| | Repository | Merge commits | |'
+            echo '| :---: | --- | --- | --- |'
+            for repo in "${failed[@]}"; do
+              echo "| ❌ | [$repo](https://github.com/$repo) | **Allowed** | [Open settings](https://github.com/$repo/settings) |"
+            done
+            for repo in "${passed[@]}"; do
+              echo "| ✅ | [$repo](https://github.com/$repo) | Disabled | |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if (( ${#failed[@]} > 0 )); then
+            echo
+            for repo in "${failed[@]}"; do
+              echo "::error title=Merge commits allowed::$repo allows merge commits: https://github.com/$repo/settings"
+            done
+            exit 1
+          fi
